@@ -106,3 +106,5 @@ npm run build
 
 ## 📄 License
 MIT License
+
+Rocket Launch uses a 4,096 × 2,048 NASA Blue Marble color map mirrored by Bjørn Sandvik’s [WebGL Earth project](https://github.com/turban/webgl-earth/blob/7a97cb3f7ed917540d13959ad904e0116a7bffd8/images/2_no_clouds_4k.jpg). AstroSim converted the map to WebP and adds procedural surface grain at close range. The grain is illustrative and does not encode surveyed terrain.

@@ -1,6 +1,8 @@
 import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import * as THREE from 'three';
 import earthSurfaceUrl from '../../assets/earth-surface.jpg';
+import launchEarthSurfaceUrl from '../../assets/earth-launch-surface.webp';
+import { earthSurfaceDetailVarying, earthSurfaceDetailFunctions, earthSurfaceDetailColor } from './EarthSurfaceDetail';
 import ioSurfaceUrl from '../../assets/io-surface.webp';
 import ganymedeSurfaceUrl from '../../assets/ganymede-surface.webp';
 import { hasSuperHeavyCatchTower, type BoosterReturn } from '../../physics/boosterReturn';
@@ -268,6 +270,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
   const sunCoronaRef = useRef<THREE.Mesh | null>(null);
   const sunLightRef = useRef<THREE.PointLight | null>(null);
   const earthGroupRef = useRef<THREE.Group | null>(null);
+  const setLaunchEarthDetailRef = useRef<((enabled: boolean) => void) | null>(null);
   const earthMeshRef = useRef<THREE.Mesh | null>(null);
   const earthSunDirectionRef = useRef(new THREE.Vector3(-1, 0, 0));
   const earthAtmoRef = useRef<THREE.Mesh | null>(null);
@@ -517,10 +520,17 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       roughness: 0.88,
     });
     const earthSunDirection = earthSunDirectionRef.current;
+    const earthLaunchDetail = { value: 0 };
     earthMat.onBeforeCompile = shader => {
       shader.uniforms.earthSunDirection = { value: earthSunDirection };
+      shader.uniforms.earthLaunchDetail = earthLaunchDetail;
+      shader.vertexShader = `${earthSurfaceDetailVarying}\n${shader.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nearthSurfacePosition = position;',
+      );
       // Boost surface color in direct sunlight, fading to zero at the terminator.
-      shader.fragmentShader = `uniform vec3 earthSunDirection;\n${shader.fragmentShader}`.replace(
+      shader.fragmentShader = `${earthSurfaceDetailFunctions}\nuniform vec3 earthSunDirection;\n${shader.fragmentShader}`
+        .replace('#include <map_fragment>', earthSurfaceDetailColor).replace(
         '#include <lights_fragment_end>',
         `
           #include <lights_fragment_end>
@@ -536,6 +546,26 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
     earthMesh.rotation.z = EARTH.axialTilt;
     earthGroup.add(earthMesh);
     earthMeshRef.current = earthMesh;
+    let launchEarthGeo: THREE.SphereGeometry | undefined;
+    let launchEarthTexture: THREE.Texture | undefined;
+    let alive = true;
+    setLaunchEarthDetailRef.current = enabled => {
+      earthLaunchDetail.value = enabled ? 1 : 0;
+      if (enabled) {
+        launchEarthGeo ??= new THREE.SphereGeometry(earthRadius, 320, 192);
+        earthMesh.geometry = launchEarthGeo;
+        launchEarthTexture ??= new THREE.TextureLoader().load(launchEarthSurfaceUrl, texture => {
+          if (alive && earthLaunchDetail.value > 0) earthMat.map = texture;
+        });
+        launchEarthTexture.colorSpace = THREE.SRGBColorSpace;
+        launchEarthTexture.wrapS = THREE.RepeatWrapping;
+        launchEarthTexture.anisotropy = earthTex.anisotropy;
+        if (launchEarthTexture.image) earthMat.map = launchEarthTexture;
+      } else {
+        earthMesh.geometry = earthGeo;
+        earthMat.map = earthTex;
+      }
+    };
 
     const atmoGeo = new THREE.SphereGeometry(earthRadius * 1.025, 64, 48);
     const atmoMat = new THREE.ShaderMaterial({
@@ -1282,6 +1312,10 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         dom.removeChild(rendererRef.current.domElement);
         rendererRef.current.dispose();
       }
+      alive = false;
+      setLaunchEarthDetailRef.current = null;
+      launchEarthGeo?.dispose();
+      launchEarthTexture?.dispose();
       earthTex.dispose();
       earthGeo.dispose();
       earthMat.dispose();
@@ -1347,6 +1381,10 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       planetRenderNodesRef.current.clear();
     };
   }, []);
+
+  useEffect(() => {
+    setLaunchEarthDetailRef.current?.(appMode === 'launch');
+  }, [appMode]);
 
   useEffect(() => {
     if (!launchpadMarkerRef.current) return;
