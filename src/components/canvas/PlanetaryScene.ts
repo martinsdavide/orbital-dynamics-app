@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { EARTH, MOON, type PlanetConfig } from '../../physics/constants.ts';
+import { EARTH, MOON, PLANET_CONFIGS, type PlanetConfig } from '../../physics/constants.ts';
 import { PLANETARY_MOONS } from '../../physics/planetaryMoons.ts';
 import { calculatePlanetOrbit } from '../../physics/orbitalMechanics.ts';
 import type { ReferenceFrame, ScaleMode, Vector3D } from '../../types/celestial.ts';
@@ -32,6 +32,16 @@ export function getPlanetDisplayRadius(planet: PlanetConfig, scaleMode: ScaleMod
   return scaleMode === 'true' ? 3 * planet.radius / EARTH.radius : planet.visualRadius;
 }
 
+const mercury = PLANET_CONFIGS.find(planet => planet.key === 'mercury')!;
+
+export function getMoonDisplayRadius(moon: (typeof PLANETARY_MOONS)[number], host: PlanetConfig, scaleMode: ScaleMode): number {
+  // Share Mercury’s size scale with the Galilean moons for direct diameter comparisons.
+  const scale = scaleMode === 'visual' && moon.host === 'jupiter'
+    ? mercury.visualRadius / mercury.radius
+    : getPlanetDisplayRadius(host, scaleMode) / host.radius;
+  return Math.max(moon.radius * scale, scaleMode === 'true' ? 0.13 : 0.34);
+}
+
 export function getMoonOrbitScale(host: PlanetConfig, scaleMode: ScaleMode): number {
   const hostScale = getPlanetDisplayRadius(host, scaleMode) / host.radius;
   if (scaleMode === 'true') return hostScale;
@@ -41,6 +51,6 @@ export function getMoonOrbitScale(host: PlanetConfig, scaleMode: ScaleMode): num
     .filter(moon => moon.host === host.key)
     .map(moon => moon.semiMajorAxis));
   // Leave clearance between Io’s surface and the enlarged Jupiter in visual mode.
-  const overviewRadius = host.key === 'jupiter' ? 105 : 100;
+  const overviewRadius = host.key === 'jupiter' ? 116 : 100;
   return outermostOrbit > 0 ? Math.min(hostScale, overviewRadius / outermostOrbit) : hostScale;
 }

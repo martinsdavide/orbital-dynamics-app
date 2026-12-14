@@ -19,7 +19,7 @@ import type { EarthMoonTrajectory } from '../../types/trajectory';
 import { SCALING, EARTH, MOON, SUN, PLANET_CONFIGS, DWARF_PLANET_CONFIGS, type PlanetConfig } from '../../physics/constants.ts';
 import { calculateLunarOrbitPoint } from '../../physics/nBodyIntegrator.ts';
 import { calculatePlanetOrbit, EARTH_ORBIT, LAGRANGE_POINT_NAMES } from '../../physics/orbitalMechanics.ts';
-import { getMoonOrbitScale, getPlanetDisplayRadius, getSolarSystemOffset, projectPlanet, samplePlanetOrbit } from './PlanetaryScene';
+import { getMoonDisplayRadius, getMoonOrbitScale, getPlanetDisplayRadius, getSolarSystemOffset, projectPlanet, samplePlanetOrbit } from './PlanetaryScene';
 import {
   createMoonTexture,
   createCallistoTexture,
@@ -1385,9 +1385,8 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
 
     for (const node of moonRenderNodesRef.current.values()) {
       const { config, host, mesh, orbit } = node;
-      const hostScale = getPlanetDisplayRadius(host, scaleMode) / host.radius;
       node.distanceScale = getMoonOrbitScale(host, scaleMode);
-      node.radius = Math.max(config.radius * hostScale, scaleMode === 'true' ? 0.13 : 0.34);
+      node.radius = getMoonDisplayRadius(config, host, scaleMode);
       mesh.scale.setScalar(node.radius);
       if (config.host === 'mars') {
         mesh.scale.y *= 0.68;

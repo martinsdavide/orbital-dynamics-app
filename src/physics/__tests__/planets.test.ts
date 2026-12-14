@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getEphemerisState, magnitude } from '../orbitalMechanics.ts';
 import { DWARF_PLANET_CONFIGS, EARTH, MOON, PLANET_CONFIGS, SUN } from '../constants.ts';
 import { Vector3 } from 'three';
-import { getMoonOrbitScale, getSolarSystemOffset, projectPlanet, samplePlanetOrbit } from '../../components/canvas/PlanetaryScene.ts';
+import { getMoonDisplayRadius, getPlanetDisplayRadius, getMoonOrbitScale, getSolarSystemOffset, projectPlanet, samplePlanetOrbit } from '../../components/canvas/PlanetaryScene.ts';
 import { calculatePlanetaryMoonPosition, PLANETARY_MOONS } from '../planetaryMoons.ts';
 
 test('Planetary Ephemeris - All 8 Major Planets Populated in EphemerisState', () => {
@@ -154,12 +154,22 @@ test('Jupiter moon orbits retain their relative spacing in visual scale', () => 
   const [io, europa, ganymede, callisto] = PLANETARY_MOONS.filter(moon => moon.host === 'jupiter');
   const scale = getMoonOrbitScale(jupiter, 'visual');
   assert.deepEqual([io, europa, ganymede, callisto].map(moon => moon.key), ['io', 'europa', 'ganymede', 'callisto']);
-  const ioVisualRadius = io.radius * jupiter.visualRadius / jupiter.radius;
+  const ioVisualRadius = getMoonDisplayRadius(io, jupiter, 'visual');
   assert.ok(io.semiMajorAxis * (1 - io.eccentricity) * scale > jupiter.visualRadius + ioVisualRadius);
   assert.ok(io.semiMajorAxis * scale < europa.semiMajorAxis * scale);
   assert.ok(europa.semiMajorAxis * scale < ganymede.semiMajorAxis * scale);
   assert.ok(ganymede.semiMajorAxis * scale < callisto.semiMajorAxis * scale);
-  assert.ok(callisto.semiMajorAxis * scale <= 105 + 1e-10);
+  assert.ok(callisto.semiMajorAxis * scale <= 116 + 1e-10);
+});
+
+test('Ganymede and Mercury preserve their physical size ratio in both display modes', () => {
+  const mercury = PLANET_CONFIGS.find(planet => planet.key === 'mercury')!;
+  const jupiter = PLANET_CONFIGS.find(planet => planet.key === 'jupiter')!;
+  const ganymede = PLANETARY_MOONS.find(moon => moon.key === 'ganymede')!;
+  for (const mode of ['visual', 'true'] as const) {
+    const ratio = getMoonDisplayRadius(ganymede, jupiter, mode) / getPlanetDisplayRadius(mercury, mode);
+    assert.ok(Math.abs(ratio - ganymede.radius / mercury.radius) < 1e-12);
+  }
 });
 
 test('Pluto is represented separately with an inclined orbit aligned to its rendered guide', () => {
