@@ -336,7 +336,6 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
   const maxCameraDistanceRef = useRef(DEFAULT_MAX_CAMERA_DISTANCE);
   const trueScaleSystemRef = useRef(false);
   const launchpadCameraUpRef = useRef<THREE.Vector3 | null>(null);
-  const planetFocusRef = useRef<{ preset: CameraPreset; defaultRadius: number; minimumRadius: number } | null>(null);
   const cameraTargetRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, 0));
 
   useImperativeHandle(
@@ -347,7 +346,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
           closeupZoomRef.current = Math.max(0.75, closeupZoomRef.current * factor);
           return;
         }
-        targetRadiusRef.current = Math.max(launchpadCameraUpRef.current ? LAUNCHPAD_MIN_CAMERA_DISTANCE : (planetFocusRef.current?.minimumRadius ?? 1.5), targetRadiusRef.current * factor);
+        targetRadiusRef.current = Math.max(launchpadCameraUpRef.current ? LAUNCHPAD_MIN_CAMERA_DISTANCE : 1.5, targetRadiusRef.current * factor);
       },
       zoomOut: (factor = 1.4) => {
         if (closeupRef.current) {
@@ -363,8 +362,9 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         }
         const scales = getScalingConfig(scaleMode);
         const moon = moonRenderNodesRef.current.get(cameraPreset);
+        const dwarf = DWARF_PLANET_CONFIGS.find(body => body.key === cameraPreset);
         let defaultRadius = 140;
-        if (planetFocusRef.current?.preset === cameraPreset) defaultRadius = planetFocusRef.current.defaultRadius;
+        if (cameraPreset === 'earth') defaultRadius = scales.earthCameraRadius;
         else if (cameraPreset === 'moon') defaultRadius = scales.moonCameraRadius;
         else if (cameraPreset === 'sun') defaultRadius = scales.sunCameraRadius;
         else if (cameraPreset === 'kuiper_belt' && cameraRef.current) defaultRadius = getKuiperBeltCameraRadius(scaleMode, cameraRef.current);
@@ -376,6 +376,14 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         else if (cameraPreset === 'rocket') defaultRadius = appMode === 'launch' ? 1.2 : 18;
         else if (cameraPreset === 'earthrise') defaultRadius = scales.moonCameraRadius * 0.7;
         else if (cameraPreset === 'infographic') defaultRadius = scales.earthMoonDistance * 1.35;
+        else if (cameraPreset === 'mercury') defaultRadius = scaleMode === 'true' ? 6 : 15;
+        else if (cameraPreset === 'venus') defaultRadius = scaleMode === 'true' ? 12 : 25;
+        else if (cameraPreset === 'mars') defaultRadius = scaleMode === 'true' ? 8 : 18;
+        else if (cameraPreset === 'jupiter') defaultRadius = scaleMode === 'true' ? 80 : 55;
+        else if (cameraPreset === 'saturn') defaultRadius = scaleMode === 'true' ? 75 : 50;
+        else if (cameraPreset === 'uranus') defaultRadius = scaleMode === 'true' ? 35 : 32;
+        else if (dwarf) defaultRadius = scaleMode === 'true' ? 5 : dwarf.visualRadius * 2.8;
+        else if (cameraPreset === 'neptune') defaultRadius = scaleMode === 'true' ? 35 : 30;
         else if (moon) defaultRadius = Math.max(2, moon.radius * 5);
         else if (appMode === 'system' && scaleMode === 'true' && cameraRef.current) {
           defaultRadius = getTrueScaleCameraDistances(cameraRef.current).fit;
@@ -1124,7 +1132,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         return;
       }
       targetRadiusRef.current = Math.max(
-        launchpadCameraUpRef.current ? LAUNCHPAD_MIN_CAMERA_DISTANCE : (planetFocusRef.current?.minimumRadius ?? 1.5),
+        launchpadCameraUpRef.current ? LAUNCHPAD_MIN_CAMERA_DISTANCE : 1.5,
         Math.min(maxCameraDistanceRef.current, targetRadiusRef.current * zoomFactor)
       );
     };
@@ -1936,21 +1944,6 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       targetRadiusRef.current = cameraSphericalRef.current.radius;
       halleyLabCameraRef.current = null;
     }
-    const planetNode = planetRenderNodesRef.current.get(cameraPreset);
-    if (!halleyLabActive && (cameraPreset === 'earth' || planetNode)) {
-      const bodyRadius = planetNode ? getPlanetDisplayRadius(planetNode.config, scaleMode) : scales.earthRadius;
-      const defaultRadius = cameraPreset === 'earth' ? scales.earthCameraRadius
-        : scaleMode === 'true' ? Math.max(5, bodyRadius * 3.5) : bodyRadius * 2.8;
-      const previous = planetFocusRef.current;
-      // Track the planet every update, but only initialize zoom when its preset framing changes.
-      if (previous?.preset !== cameraPreset || previous.defaultRadius !== defaultRadius) {
-        planetFocusRef.current = { preset: cameraPreset, defaultRadius, minimumRadius: Math.max(1.5, bodyRadius * 1.05 + 0.1) };
-        cameraSphericalRef.current.radius = defaultRadius;
-        targetRadiusRef.current = defaultRadius;
-      }
-    } else {
-      planetFocusRef.current = null;
-    }
     if (halleyLabActive && halley) {
       const distanceAu = halley.nucleus.position.length() / sunDist;
       const overview = THREE.MathUtils.smoothstep(distanceAu, 1.6, 5);
@@ -1991,6 +1984,8 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       cameraTargetRef.current.set(0, 0, 0);
     } else if (cameraPreset === 'earth') {
       cameraTargetRef.current.copy(currentEarthWorldPos);
+      cameraSphericalRef.current.radius = scales.earthCameraRadius;
+      targetRadiusRef.current = scales.earthCameraRadius;
     } else if (cameraPreset === 'moon' && moonGroupRef.current) {
       cameraTargetRef.current.copy(currentMoonWorldPos);
       cameraSphericalRef.current.radius = scales.moonCameraRadius;
@@ -2052,8 +2047,17 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       const radius = Math.max(2, focusedMoon.radius * 5);
       cameraSphericalRef.current.radius = radius;
       targetRadiusRef.current = radius;
-    } else if (planetNode) {
-      planetNode.group.getWorldPosition(cameraTargetRef.current);
+    } else {
+      const pNode = planetRenderNodesRef.current.get(cameraPreset);
+      if (pNode) {
+        pNode.group.getWorldPosition(cameraTargetRef.current);
+        const pCamR =
+          scaleMode === 'true'
+            ? Math.max(5, 3.0 * (pNode.config.radius / EARTH.radius) * 3.5)
+            : pNode.config.visualRadius * 2.8;
+        cameraSphericalRef.current.radius = pCamR;
+        targetRadiusRef.current = pCamR;
+      }
     }
   }, [
     appMode,
