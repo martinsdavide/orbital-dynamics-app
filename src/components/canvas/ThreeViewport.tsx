@@ -133,6 +133,11 @@ function getAsteroidBeltCameraRadius(mode: ScaleMode, aspect: number) {
 }
 
 const INNER_SYSTEM_OPENING_DISTANCE = 2800;
+const ORBIT_VIEW_ANGLES = { theta: Math.PI / 4, phi: Math.PI / 3 };
+
+function getSystemOrbitRadius(scaleMode: ScaleMode) {
+  return INNER_SYSTEM_OPENING_DISTANCE * getScalingConfig(scaleMode).sunEarthDistance / getScalingConfig('true').sunEarthDistance;
+}
 function getKuiperBeltCameraRadius(mode: ScaleMode, camera: THREE.PerspectiveCamera) {
   if (mode === 'true') return getTrueScaleCameraDistances(camera).fit;
   const neptune = PLANET_CONFIGS.find(planet => planet.key === 'neptune')!;
@@ -329,9 +334,10 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
 
   const isDraggingRef = useRef(false);
   const prevMousePosRef = useRef({ x: 0, y: 0 });
-  const openingRadius = appMode === 'system' && scaleMode === 'true' && cameraPreset === 'free'
-    ? INNER_SYSTEM_OPENING_DISTANCE : 140;
-  const cameraSphericalRef = useRef({ radius: openingRadius, theta: Math.PI / 4, phi: Math.PI / 3 });
+  const systemOrbitView = appMode === 'system' && cameraPreset === 'free';
+  const systemOrbitViewRef = useRef(systemOrbitView);
+  const openingRadius = systemOrbitView ? getSystemOrbitRadius(scaleMode) : 140;
+  const cameraSphericalRef = useRef({ radius: openingRadius, ...ORBIT_VIEW_ANGLES });
   const targetRadiusRef = useRef(openingRadius);
   const maxCameraDistanceRef = useRef(DEFAULT_MAX_CAMERA_DISTANCE);
   const trueScaleSystemRef = useRef(false);
@@ -1924,6 +1930,8 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       if (spacecraftMarkerRef.current) spacecraftMarkerRef.current.visible = false;
     }
 
+    const enteringSystemOrbitView = systemOrbitView && !systemOrbitViewRef.current;
+    systemOrbitViewRef.current = systemOrbitView;
     const focusedMoon = moonRenderNodesRef.current.get(cameraPreset);
     if (cameraPreset !== 'spaceport') spaceportCameraTargetRef.current = null;
     if (cameraPreset !== 'kuiper_belt') kuiperOverviewRef.current = null;
@@ -1992,6 +2000,11 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       targetRadiusRef.current = sunDist * 0.9;
     } else if (cameraPreset === 'free') {
       cameraTargetRef.current.set(0, 0, 0);
+      if (enteringSystemOrbitView) {
+        const radius = getSystemOrbitRadius(scaleMode);
+        cameraSphericalRef.current = { radius, ...ORBIT_VIEW_ANGLES };
+        targetRadiusRef.current = radius;
+      }
     } else if (cameraPreset === 'earth') {
       cameraTargetRef.current.copy(currentEarthWorldPos);
     } else if (cameraPreset === 'moon' && moonGroupRef.current) {
@@ -2082,6 +2095,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
     trajectoryProgress,
     halleyLabActive,
     showHalleyLabArrows,
+    systemOrbitView,
   ]);
 
   return (
