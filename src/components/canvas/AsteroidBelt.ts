@@ -1,14 +1,30 @@
-import { BufferAttribute, BufferGeometry, Points, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Points, ShaderMaterial, Color } from 'three';
+import { generateKuiperBelt, KUIPER_VISUAL_UNITS_PER_AU, NEPTUNE_ORBIT_AU } from '../../physics/kuiperBelt.ts';
+import { PLANET_CONFIGS } from '../../physics/constants.ts';
 import { generateMainBelt } from '../../physics/asteroidBelt.ts';
 
-const ASTEROID_COUNT = 2200;
-
 export function createAsteroidBelt(pixelRatio: number, ceresOrbitAu: number, ceresVisualDistance: number) {
+  return createOrbitalBelt(generateMainBelt(2200), pixelRatio, ceresOrbitAu, ceresVisualDistance, 106,
+    'Main asteroid belt', new Color(0.32, 0.26, 0.22), new Color(0.88, 0.69, 0.48));
+}
+
+export function createKuiperBelt(pixelRatio: number) {
+  const neptune = PLANET_CONFIGS.find(planet => planet.key === 'neptune')!;
+  return createOrbitalBelt(generateKuiperBelt(4200), pixelRatio, NEPTUNE_ORBIT_AU, neptune.visualDistance,
+    KUIPER_VISUAL_UNITS_PER_AU, 'Kuiper Belt', new Color(0.13, 0.34, 0.51), new Color(0.37, 0.81, 0.97));
+}
+
+function createOrbitalBelt(
+  population: ReturnType<typeof generateMainBelt>, pixelRatio: number,
+  anchorAu: number, anchorDistance: number, visualUnitsPerAu: number,
+  name: string, faintColor: Color, brightColor: Color,
+) {
+  const count = population.length;
   const geometry = new BufferGeometry();
-  const elements = new Float32Array(ASTEROID_COUNT * 3);
-  const angles = new Float32Array(ASTEROID_COUNT * 3);
-  const motion = new Float32Array(ASTEROID_COUNT * 2);
-  generateMainBelt(ASTEROID_COUNT).forEach((asteroid, index) => {
+  const elements = new Float32Array(count * 3);
+  const angles = new Float32Array(count * 3);
+  const motion = new Float32Array(count * 2);
+  population.forEach((asteroid, index) => {
     elements.set([asteroid.semiMajorAxisAu, asteroid.eccentricity, asteroid.inclination], index * 3);
     angles.set([asteroid.ascendingNode, asteroid.perihelionAngle, asteroid.meanAnomaly], index * 3);
     motion.set([asteroid.meanMotionPerDay, asteroid.prominence], index * 2);
@@ -23,8 +39,11 @@ export function createAsteroidBelt(pixelRatio: number, ceresOrbitAu: number, cer
       elapsedDays: { value: 0 },
       sceneUnitsPerAu: { value: 320 },
       visualMode: { value: true },
-      ceresOrbitAu: { value: ceresOrbitAu },
-      ceresVisualDistance: { value: ceresVisualDistance },
+      anchorAu: { value: anchorAu },
+      anchorDistance: { value: anchorDistance },
+      visualUnitsPerAu: { value: visualUnitsPerAu },
+      faintColor: { value: faintColor },
+      brightColor: { value: brightColor },
       pixelRatio: { value: pixelRatio },
     },
     transparent: true,
@@ -33,8 +52,9 @@ export function createAsteroidBelt(pixelRatio: number, ceresOrbitAu: number, cer
       uniform float elapsedDays;
       uniform float sceneUnitsPerAu;
       uniform bool visualMode;
-      uniform float ceresOrbitAu;
-      uniform float ceresVisualDistance;
+      uniform float anchorAu;
+      uniform float anchorDistance;
+      uniform float visualUnitsPerAu;
       uniform float pixelRatio;
       attribute vec3 orbitalAngles;
       attribute vec2 motion;
@@ -63,8 +83,7 @@ export function createAsteroidBelt(pixelRatio: number, ceresOrbitAu: number, cer
         );
         float sceneAxis = axis * sceneUnitsPerAu;
         if (visualMode) {
-          // Compress the belt between the visual Mars and Jupiter orbits and align it with Ceres.
-          sceneAxis = ceresVisualDistance + 106.0 * (axis - ceresOrbitAu);
+          sceneAxis = anchorDistance + visualUnitsPerAu * (axis - anchorAu);
         }
         gl_Position = projectionMatrix * modelViewMatrix * vec4(orbitPoint * sceneAxis, 1.0);
         prominence = motion.y;
@@ -72,18 +91,20 @@ export function createAsteroidBelt(pixelRatio: number, ceresOrbitAu: number, cer
       }
     `,
     fragmentShader: `
+      uniform vec3 faintColor;
+      uniform vec3 brightColor;
       varying float prominence;
       void main() {
         float edge = length(gl_PointCoord - vec2(0.5));
         float alpha = (1.0 - smoothstep(0.16, 0.5, edge)) * mix(0.42, 0.9, prominence);
         if (alpha < 0.01) discard;
-        gl_FragColor = vec4(mix(vec3(0.32, 0.26, 0.22), vec3(0.88, 0.69, 0.48), prominence), alpha);
+        gl_FragColor = vec4(mix(faintColor, brightColor, prominence), alpha);
         #include <colorspace_fragment>
       }
     `,
   });
   const belt = new Points(geometry, material);
-  belt.name = 'Main asteroid belt';
+  belt.name = name;
   belt.visible = false;
   belt.frustumCulled = false;
   return belt;

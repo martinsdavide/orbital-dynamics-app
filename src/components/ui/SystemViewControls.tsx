@@ -29,6 +29,8 @@ interface SystemViewControlsProps {
   onToggleGeoLeoBelts: () => void;
   showLineOfNodes: boolean;
   onToggleLineOfNodes: () => void;
+  showKuiperBelt: boolean;
+  onToggleKuiperBelt: () => void;
   showAsteroidBelt: boolean;
   onToggleAsteroidBelt: () => void;
   showPlanetaryOrbits?: boolean;
@@ -69,6 +71,8 @@ export const SystemViewControls: React.FC<SystemViewControlsProps> = ({
   onToggleGeoLeoBelts,
   showLineOfNodes,
   onToggleLineOfNodes,
+  showKuiperBelt,
+  onToggleKuiperBelt,
   showAsteroidBelt,
   onToggleAsteroidBelt,
   showPlanetaryOrbits = true,
@@ -343,6 +347,14 @@ export const SystemViewControls: React.FC<SystemViewControlsProps> = ({
             onChange={onToggleAsteroidBelt}
             className="h-4 w-4 cursor-pointer accent-amber-400"
           />
+        </label>
+
+        <label className="flex items-center justify-between gap-2 cursor-pointer rounded-lg border border-gray-800/60 bg-gray-900/40 p-1.5 hover:bg-gray-900">
+          <span>
+            <span className="text-sky-300">Kuiper Belt</span>
+            <span className="block text-[10px] text-gray-400">Modeled icy bodies beyond Neptune</span>
+          </span>
+          <input type="checkbox" checked={showKuiperBelt} onChange={onToggleKuiperBelt} className="h-4 w-4 cursor-pointer accent-sky-400" />
         </label>
 
         <label className="flex items-center justify-between gap-2 cursor-pointer rounded-lg border border-gray-800/60 bg-gray-900/40 p-1.5 hover:bg-gray-900">

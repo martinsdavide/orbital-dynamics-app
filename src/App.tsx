@@ -72,6 +72,7 @@ export function App() {
   const [showEarthUmbraShadow, setShowEarthUmbraShadow] = useState<boolean>(true);
   const [showGeoLeoBelts, setShowGeoLeoBelts] = useState<boolean>(true);
   const [showLineOfNodes, setShowLineOfNodes] = useState<boolean>(true);
+  const [showKuiperBelt, setShowKuiperBelt] = useState(true);
   const [showAsteroidBelt, setShowAsteroidBelt] = useState(true);
   const [showPlanetaryOrbits, setShowPlanetaryOrbits] = useState<boolean>(true);
   const [showPlanetLabels, setShowPlanetLabels] = useState<boolean>(true);
@@ -226,6 +227,7 @@ export function App() {
           showEarthUmbraShadow={showEarthUmbraShadow}
           showGeoLeoBelts={showGeoLeoBelts}
           showLineOfNodes={showLineOfNodes}
+          showKuiperBelt={showKuiperBelt}
           showAsteroidBelt={showAsteroidBelt}
           showPlanetaryOrbits={showPlanetaryOrbits}
           showPlanetLabels={showPlanetLabels}
@@ -250,6 +252,7 @@ export function App() {
         supportsBoosterReturn={activeRocket.id === SUPER_HEAVY_PRESET_ID}
         onSelectCamera={preset => {
           if (halleyLab.open) halleyLab.close();
+          if (preset === 'kuiper_belt') setShowKuiperBelt(true);
           if (preset === 'asteroid_belt') setShowAsteroidBelt(true);
           setCameraPreset(preset);
         }}
@@ -292,7 +295,9 @@ export function App() {
           onToggleLineOfNodes={() => setShowLineOfNodes(!showLineOfNodes)}
           showPlanetaryOrbits={showPlanetaryOrbits}
           onTogglePlanetaryOrbits={() => setShowPlanetaryOrbits(!showPlanetaryOrbits)}
+          showKuiperBelt={showKuiperBelt}
           showAsteroidBelt={showAsteroidBelt}
+          onToggleKuiperBelt={() => setShowKuiperBelt(value => !value)}
           onToggleAsteroidBelt={() => setShowAsteroidBelt(value => !value)}
           showPlanetLabels={showPlanetLabels}
           onTogglePlanetLabels={() => setShowPlanetLabels(!showPlanetLabels)}

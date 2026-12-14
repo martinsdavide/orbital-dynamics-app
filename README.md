@@ -7,6 +7,7 @@
 ## 🚀 Key Simulation Capabilities
 
 ### 1. 🪐 Sun-Earth-Moon Celestial Dynamics
+- **Kuiper Belt** includes illustrative cold and hot classical populations and groups near Neptune’s 3:2 and 2:1 resonance distances. The particles use Keplerian trajectories. Individual catalog objects, the scattered disk, and resonance libration are outside this model.
 - **High-Fidelity 3D Physics**:
   - Realistic Keplerian orbital propagation with true planetary eccentricities, orbital periods, and axial tilts ($23.44^\circ$ Earth obliquity, $5.145^\circ$ Moon ecliptic inclination with $18.6$-year nodal precession cycle).
   - Earth uses a bundled [2,048 × 1,024 surface map from the Three.js examples](https://github.com/mrdoob/three.js/blob/dev/examples/textures/planets/earth_atmos_2048.jpg). Io and Ganymede use spacecraft-derived maps. The app generates other surface textures locally.

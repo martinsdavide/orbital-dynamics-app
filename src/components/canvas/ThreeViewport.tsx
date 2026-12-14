@@ -6,7 +6,8 @@ import ganymedeSurfaceUrl from '../../assets/ganymede-surface.webp';
 import { hasSuperHeavyCatchTower, type BoosterReturn } from '../../physics/boosterReturn';
 import { LAUNCH_MODEL_SCALE, LaunchVehicle } from './LaunchVehicle';
 import { LaunchPaths } from './LaunchPaths';
-import { createAsteroidBelt } from './AsteroidBelt';
+import { KUIPER_EXTENT_AU, KUIPER_VISUAL_UNITS_PER_AU, NEPTUNE_ORBIT_AU } from '../../physics/kuiperBelt';
+import { createAsteroidBelt, createKuiperBelt } from './AsteroidBelt';
 import { createHalleyComet } from './HalleyComet';
 import { HALLEY_PERIHELION_SECONDS } from '../../physics/halley';
 import { ViewportBillboard } from './ViewportBillboard';
@@ -132,9 +133,17 @@ function getAsteroidBeltCameraRadius(mode: ScaleMode, aspect: number) {
 }
 
 const INNER_SYSTEM_OPENING_DISTANCE = 2800;
+function getKuiperBeltCameraRadius(mode: ScaleMode, camera: THREE.PerspectiveCamera) {
+  if (mode === 'true') return getTrueScaleCameraDistances(camera).fit;
+  const neptune = PLANET_CONFIGS.find(planet => planet.key === 'neptune')!;
+  const extent = neptune.visualDistance + (KUIPER_EXTENT_AU - NEPTUNE_ORBIT_AU) * KUIPER_VISUAL_UNITS_PER_AU;
+  const vertical = THREE.MathUtils.degToRad(camera.fov / 2);
+  return extent * 1.08 / Math.sin(Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect)));
+}
+
 const DEFAULT_MAX_CAMERA_DISTANCE = 35_000;
 const DEFAULT_CAMERA_FAR = 100_000;
-const OUTERMOST_ORBIT_AU = Math.max(...[...PLANET_CONFIGS, ...DWARF_PLANET_CONFIGS].map(
+const OUTERMOST_ORBIT_AU = Math.max(KUIPER_EXTENT_AU, ...[...PLANET_CONFIGS, ...DWARF_PLANET_CONFIGS].map(
   body => body.semiMajorAxis * (1 + body.eccentricity) / EARTH.semiMajorAxis,
 ));
 
@@ -154,6 +163,7 @@ export type CameraPreset =
   | PlanetKey
   | 'free'
   | 'asteroid_belt'
+  | 'kuiper_belt'
   | 'halley'
   | 'moon'
   | 'sun'
@@ -188,6 +198,7 @@ interface ThreeViewportProps {
   showGeoLeoBelts: boolean;
   showLineOfNodes: boolean;
   showAsteroidBelt: boolean;
+  showKuiperBelt: boolean;
   showPlanetaryOrbits?: boolean;
   showPlanetLabels?: boolean;
   selectedSpaceport: Spaceport;
@@ -221,6 +232,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
     showGeoLeoBelts,
     showLineOfNodes,
     showAsteroidBelt,
+    showKuiperBelt,
     showPlanetaryOrbits = true,
     showPlanetLabels = true,
     selectedSpaceport,
@@ -240,6 +252,8 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
   const sceneRef = useRef<THREE.Scene | null>(null);
   const halleyLabCameraRef = useRef<{ radius: number; theta: number; phi: number } | null>(null);
   const halleyRef = useRef<ReturnType<typeof createHalleyComet> | null>(null);
+  const kuiperBeltRef = useRef<ReturnType<typeof createKuiperBelt> | null>(null);
+  const kuiperOverviewRef = useRef<ScaleMode | null>(null);
   const asteroidBeltRef = useRef<ReturnType<typeof createAsteroidBelt> | null>(null);
   const beltOverviewRef = useRef<ScaleMode | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -353,6 +367,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         if (cameraPreset === 'earth') defaultRadius = scales.earthCameraRadius;
         else if (cameraPreset === 'moon') defaultRadius = scales.moonCameraRadius;
         else if (cameraPreset === 'sun') defaultRadius = scales.sunCameraRadius;
+        else if (cameraPreset === 'kuiper_belt' && cameraRef.current) defaultRadius = getKuiperBeltCameraRadius(scaleMode, cameraRef.current);
         else if (cameraPreset === 'asteroid_belt') {
           defaultRadius = getAsteroidBeltCameraRadius(scaleMode, cameraRef.current?.aspect ?? 1);
         }
@@ -450,7 +465,9 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
 
     const ceres = DWARF_PLANET_CONFIGS.find(body => body.key === 'ceres')!;
     const asteroidBelt = createAsteroidBelt(renderer.getPixelRatio(), ceres.semiMajorAxis / EARTH.semiMajorAxis, ceres.visualDistance);
-    scene.add(asteroidBelt);
+    const kuiperBelt = createKuiperBelt(renderer.getPixelRatio());
+    kuiperBeltRef.current = kuiperBelt;
+    scene.add(asteroidBelt, kuiperBelt);
     asteroidBeltRef.current = asteroidBelt;
     const halley = createHalleyComet();
     halleyRef.current = halley;
@@ -1298,6 +1315,8 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
       ringMat.dispose();
       halley.dispose();
       halleyRef.current = null;
+      kuiperBelt.geometry.dispose();
+      kuiperBelt.material.dispose();
       asteroidBelt.geometry.dispose();
       asteroidBelt.material.dispose();
       launchPaths.dispose();
@@ -1478,14 +1497,14 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
 
     const earthHeliocentric = projectPlanet(ephemeris.earth.position, EARTH_ORBIT, scaleMode, sunDist);
     const sunWorldPos = getSolarSystemOffset(referenceFrame, earthHeliocentric, moonRelativeToEarth);
-    const asteroidBelt = asteroidBeltRef.current;
-    if (asteroidBelt) {
-      asteroidBelt.visible = appMode === 'system' && showAsteroidBelt;
-      if (asteroidBelt.visible) {
-        asteroidBelt.position.copy(sunWorldPos);
-        asteroidBelt.material.uniforms.elapsedDays.value = ephemeris.timeSeconds / 86400;
-        asteroidBelt.material.uniforms.sceneUnitsPerAu.value = sunDist;
-        asteroidBelt.material.uniforms.visualMode.value = scaleMode === 'visual';
+    for (const [belt, enabled] of [[asteroidBeltRef.current, showAsteroidBelt], [kuiperBeltRef.current, showKuiperBelt]] as const) {
+      if (!belt) continue;
+      belt.visible = appMode === 'system' && enabled;
+      if (belt.visible) {
+        belt.position.copy(sunWorldPos);
+        belt.material.uniforms.elapsedDays.value = ephemeris.timeSeconds / 86400;
+        belt.material.uniforms.sceneUnitsPerAu.value = sunDist;
+        belt.material.uniforms.visualMode.value = scaleMode === 'visual';
       }
     }
     const halley = halleyRef.current;
@@ -1918,6 +1937,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
 
     const focusedMoon = moonRenderNodesRef.current.get(cameraPreset);
     if (cameraPreset !== 'spaceport') spaceportCameraTargetRef.current = null;
+    if (cameraPreset !== 'kuiper_belt') kuiperOverviewRef.current = null;
     if (cameraPreset !== 'asteroid_belt') beltOverviewRef.current = null;
     if (!halleyLabActive && halleyLabCameraRef.current) {
       cameraSphericalRef.current = halleyLabCameraRef.current;
@@ -1940,6 +1960,14 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
         cameraSphericalRef.current = { radius: distance, theta: 0.5, phi: 0.32 };
       }
       targetRadiusRef.current = distance;
+    } else if (cameraPreset === 'kuiper_belt' && camera) {
+      cameraTargetRef.current.copy(sunWorldPos);
+      if (kuiperOverviewRef.current !== scaleMode) {
+        kuiperOverviewRef.current = scaleMode;
+        const radius = getKuiperBeltCameraRadius(scaleMode, camera);
+        cameraSphericalRef.current = { radius, theta: 0.42, phi: 0.52 };
+        targetRadiusRef.current = radius;
+      }
     } else if (cameraPreset === 'asteroid_belt') {
       cameraTargetRef.current.copy(sunWorldPos);
       if (beltOverviewRef.current !== scaleMode) {
@@ -2049,6 +2077,7 @@ export const ThreeViewport = forwardRef<ThreeViewportHandle, ThreeViewportProps>
     showLineOfNodes,
     showPlanetaryOrbits,
     showAsteroidBelt,
+    showKuiperBelt,
     showPlanetLabels,
     selectedSpaceport,
     activeRocket,
